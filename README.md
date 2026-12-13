@@ -6,10 +6,17 @@ The converter preserves saved notebook outputs, embeds local images used in Mark
 
 ## Requirements
 
-- Python 3.10 or newer
+- Python 3.9 or newer
 - Chromium for Playwright
 
-Install the dependencies:
+Install the package and browser support:
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m playwright install chromium
+```
+
+Or install dependencies from `requirements.txt`:
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -18,43 +25,62 @@ python -m playwright install chromium
 
 ## Usage
 
-Open a terminal in the folder containing `notebook_to_pdf.py`.
-
 Convert every notebook in the current folder:
 
 ```powershell
-python notebook_to_pdf.py
+python -m notebook_to_pdf
 ```
 
 Convert only selected notebooks by lab number or filename. Separate selections with commas:
 
 ```powershell
-python notebook_to_pdf.py 12,13
-python notebook_to_pdf.py Lab_12.ipynb,Lab_13.ipynb
+python -m notebook_to_pdf 12,13
+python -m notebook_to_pdf Lab_12.ipynb,Lab_13.ipynb
 ```
 
 Convert notebooks from another folder:
 
 ```powershell
-python notebook_to_pdf.py "C:\path\to\labs"
-python notebook_to_pdf.py "C:\path\to\labs" 12,13
+python -m notebook_to_pdf "C:\path\to\labs"
+python -m notebook_to_pdf "C:\path\to\labs" 12,13
 ```
 
 Search subfolders too:
 
 ```powershell
-python notebook_to_pdf.py "C:\path\to\labs" --recursive
+python -m notebook_to_pdf "C:\path\to\labs" --recursive
 ```
 
 Watch a folder and automatically convert new or changed notebooks:
 
 ```powershell
-python notebook_to_pdf.py "C:\path\to\labs" --watch
+python -m notebook_to_pdf "C:\path\to\labs" --watch
 ```
 
 Press `Ctrl+C` to stop watch mode.
 
 When a matching PDF already exists, the converter asks whether to replace it. Enter `y` to replace it or `n` to keep the existing PDF.
+
+The legacy script entry point still works after install:
+
+```powershell
+python notebook_to_pdf.py
+```
+
+## Package layout
+
+```text
+src/
+  notebook_to_pdf/
+    cli.py             # argument parsing and orchestration
+    converter.py       # PDF conversion and error reporting
+    notebook_utils.py  # empty-notebook checks and file hashing
+    image_handler.py   # local image embedding
+    file_manager.py    # notebook discovery and selection
+    watcher.py         # watch-mode folder monitoring
+    exceptions.py      # package exceptions
+    logging_config.py  # logging setup
+```
 
 ## Images and outputs
 
@@ -74,13 +100,13 @@ When a matching PDF already exists, the converter asks whether to replace it. En
 `test.ipynb` is a small, runnable example with a saved plot and a local Markdown image. Run it in Jupyter, then convert it with:
 
 ```powershell
-python notebook_to_pdf.py test.ipynb
+python -m notebook_to_pdf test.ipynb
 ```
 
-Run the converter's unit tests with:
+Run the unit tests with:
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m pytest -v
 ```
 
 ## License
