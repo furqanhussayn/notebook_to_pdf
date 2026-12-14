@@ -59,13 +59,41 @@ python -m notebook_to_pdf "C:\path\to\labs" --watch
 
 Press `Ctrl+C` to stop watch mode.
 
-When a matching PDF already exists, the converter asks whether to replace it. Enter `y` to replace it or `n` to keep the existing PDF.
-
 The legacy script entry point still works after install:
 
 ```powershell
 python notebook_to_pdf.py
 ```
+
+### Smart overwrite
+
+By default, the converter skips PDFs that are already up to date and only reconverts notebooks that changed. It stores a small sidecar hash next to each PDF (for example `Lab_12.pdf.sha256`) so later runs can compare notebook contents.
+
+```powershell
+python -m notebook_to_pdf                 # smart overwrite (default)
+python -m notebook_to_pdf --force         # always reconvert
+python -m notebook_to_pdf --ask           # prompt y/n before replacing an existing PDF
+```
+
+### Progress and status
+
+Batch conversion shows a progress bar (`Converting: n/total`) and ends with a summary such as:
+
+```text
+Completed: 50/50
+Finished: 12 converted, 35 up to date, 3 empty notebook(s) skipped.
+```
+
+Per-notebook lines still print as `[OK]`, `[SKIP]`, or `[FAIL]`.
+
+### Error reporting
+
+Failed conversions are grouped into clearer categories with a short hint when possible:
+
+- Missing image
+- Corrupted notebook
+- Missing Chromium
+- PDF rendering failed
 
 ## Package layout
 

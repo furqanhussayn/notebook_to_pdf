@@ -62,6 +62,17 @@ def main(argv: list[str] | None = None) -> None:
         default=2.0,
         help="Watch-mode scan interval in seconds (default: 2).",
     )
+    overwrite = parser.add_mutually_exclusive_group()
+    overwrite.add_argument(
+        "--force",
+        action="store_true",
+        help="Always reconvert notebooks, even when the PDF is already up to date.",
+    )
+    overwrite.add_argument(
+        "--ask",
+        action="store_true",
+        help="Ask before replacing an existing PDF.",
+    )
     args = parser.parse_args(argv)
 
     selectors = parse_selection(args.selection)
@@ -88,12 +99,29 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Folder does not exist: {folder}")
         raise SystemExit(2)
 
+    if args.force:
+        overwrite_mode = "force"
+    elif args.ask:
+        overwrite_mode = "ask"
+    else:
+        overwrite_mode = "smart"
+
     if args.watch:
         if selection_requested:
             parser.error("--watch cannot be combined with notebook selections.")
-        watch_folder(folder, args.recursive, max(0.5, args.interval))
+        watch_folder(
+            folder,
+            args.recursive,
+            max(0.5, args.interval),
+            overwrite=overwrite_mode,
+        )
     else:
-        batch_convert(folder, args.recursive, selectors if selection_requested else None)
+        batch_convert(
+            folder,
+            args.recursive,
+            selectors if selection_requested else None,
+            overwrite=overwrite_mode,
+        )
 
 
 if __name__ == "__main__":
