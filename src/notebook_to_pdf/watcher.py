@@ -5,12 +5,17 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from .converter import convert_notebook
+from .converter import OverwriteMode, convert_notebook
 from .file_manager import find_notebooks
 from .notebook_utils import file_signature, is_effectively_empty
 
 
-def watch_folder(folder: Path, recursive: bool, interval: float) -> None:
+def watch_folder(
+    folder: Path,
+    recursive: bool,
+    interval: float,
+    overwrite: OverwriteMode = "smart",
+) -> None:
     """Watch for new or changed notebooks and convert them after they settle."""
     output_dir = folder / "PDFs"
     seen_signatures: dict[Path, str] = {}
@@ -53,7 +58,7 @@ def watch_folder(folder: Path, recursive: bool, interval: float) -> None:
                         seen_signatures[path] = signature
                         continue
 
-                    if convert_notebook(path, output_dir):
+                    if convert_notebook(path, output_dir, overwrite=overwrite):
                         seen_signatures[path] = signature
                 except (OSError, PermissionError):
                     # The editor/agent may still be writing the file.
