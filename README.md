@@ -137,6 +137,14 @@ Run the unit tests with:
 python -m pytest -v
 ```
 
+## Community Extensions
+
+**Notebook to PDF V2**: An independently developed extension of this project that introduces a Streamlit web interface, support for multiple notebook uploads, public notebook URLs, Google Colab URLs, and batch PDF downloads.
+
+The V2 project builds upon the original command-line implementation. All credit for these additional features and the web application goes to its developer.
+
+[View V2 Project](https://github.com/RoshaanK20/Notebook-to-PDF-v2) | [Live Demo](https://notebook-to-pdf-v2.streamlit.app/)
+
 ## License
 
 This project is released under the MIT License. See [LICENSE](LICENSE).
