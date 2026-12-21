@@ -1,8 +1,8 @@
 # Notebook to PDF
 
-Convert saved Jupyter notebooks (`.ipynb`) to PDFs with one short command. Saved
-cell outputs are preserved, local Markdown images are embedded, and notebook code
-is never executed.
+Convert saved Jupyter notebooks (`.ipynb`) into PDFs with one short command.
+
+Saved cell outputs are preserved, local Markdown images are embedded, and notebook code is never executed.
 
 ## Features
 
@@ -10,162 +10,248 @@ is never executed.
 - Sensible defaults: PDFs go into a `PDFs` folder beside your notebooks.
 - Smart overwrite: up-to-date PDFs are skipped; changed notebooks are reconverted.
 - Optional recursive search, dry runs, and folder watching.
-- Clear progress and error messages; Chromium is installed automatically when needed.
+- Clear progress and error messages.
+- Chromium is installed automatically when needed.
 
 ## Installation
 
-Python 3.10 or newer is required; CI covers Python 3.10 through 3.13.
+Python 3.10 or newer is required. CI tests cover Python 3.10 through 3.13.
+
+Install using either package name:
+
+**Recommended:**
 
 ```bash
-pip install nb2pdf-cli
+python -m pip install nb2pdf-cli
 ```
 
-**OR** the full-name installation works too and installs the same application:
+**Alternative:**
 
 ```bash
-pip install notebook-to-pdf
+python -m pip install notebook-to-pdf
 ```
 
-Both installations provide the same `nb2pdf` and `notebook-to-pdf` commands.
-The `nb2pdf` PyPI name belongs to a different project, so the short alias here is
-`nb2pdf-cli`; the command you type is still `nb2pdf`.
+Both packages install the same application and provide the `nb2pdf` and `notebook-to-pdf` commands.
 
-Chromium is installed automatically on the first real conversion. You normally do
-not need to install Playwright or Chromium yourself.
+The `nb2pdf` PyPI name belongs to a different project, so this project's short installation name is `nb2pdf-cli`. The command you type is still `nb2pdf`.
 
-## Basic usage
+### Windows users
+
+On Windows, Python may install command-line scripts into a folder that isn't on your system PATH.
+
+You can avoid this entirely by running the application as a Python module:
+
+```powershell
+python -m notebook_to_pdf --help
+```
+
+This works without configuring PATH.
+
+If you prefer the shorter `nb2pdf` command, make sure Python's Scripts directory is added to your PATH.
+
+## Quick start
 
 Convert a single notebook:
 
 ```bash
-nb2pdf example.ipynb
+python -m notebook_to_pdf example.ipynb
 ```
-
-This writes `PDFs/example.pdf` next to the notebook. If that PDF is already
-up to date, it is skipped. If the notebook changed, it is converted again.
 
 Convert every notebook in the current folder:
 
 ```bash
+python -m notebook_to_pdf .
+```
+
+Your PDFs will be saved in a `PDFs` folder beside the notebooks.
+
+If a PDF is already up to date, it is skipped. If its notebook has changed, it is converted again.
+
+You can also use the shorter command if it is available on your PATH:
+
+```bash
+nb2pdf example.ipynb
 nb2pdf .
 ```
 
-Running `nb2pdf` without a path prints the help screen instead of converting.
+Running the command without a path displays the help screen.
+
+## Basic usage
 
 Convert a folder, including nested folders:
 
 ```bash
-nb2pdf ./notebooks --recursive
+python -m notebook_to_pdf ./notebooks --recursive
 ```
-
-## Advanced usage
 
 Choose an exact PDF filename:
 
 ```bash
-nb2pdf report.ipynb --output report.pdf --overwrite
+python -m notebook_to_pdf report.ipynb --output report.pdf --overwrite
 ```
 
 Choose a different output directory:
 
 ```bash
-nb2pdf ./notebooks --output ./exports
+python -m notebook_to_pdf ./notebooks --output ./exports
 ```
 
-Select notebooks by name or number (comma-separated selections are supported):
+Select notebooks by name or number:
 
 ```bash
-nb2pdf ./notebooks Lab_12.ipynb,Lab_13.ipynb
-nb2pdf ./notebooks 12,13
+python -m notebook_to_pdf ./notebooks Lab_12.ipynb,Lab_13.ipynb
+python -m notebook_to_pdf ./notebooks 12,13
 ```
 
 Preview a batch without creating PDFs:
 
 ```bash
-nb2pdf ./notebooks --dry-run
+python -m notebook_to_pdf ./notebooks --dry-run
 ```
 
 Watch a folder for changes:
 
 ```bash
-nb2pdf ./notebooks --watch --interval 2
+python -m notebook_to_pdf ./notebooks --watch --interval 2
 ```
 
-Press `Ctrl+C` to stop watching. Use `--quiet` to suppress progress messages;
-errors remain visible.
+Press `Ctrl+C` to stop watching.
 
-The long command is an exact alternative:
-
-```bash
-notebook-to-pdf my_notebook.ipynb
-```
-
-`python -m notebook_to_pdf` also works.
+Use `--quiet` to suppress progress messages. Errors remain visible.
 
 ## Overwrite behavior
 
 By default, a small `PDFs/<name>.pdf.sha256` sidecar records the notebook hash.
-Later runs skip a PDF when the hash still matches. Use:
 
-- `--overwrite` (or `--force`) to replace PDFs without asking.
-- `--ask` to confirm each replacement interactively.
+Later runs skip a PDF when its recorded hash still matches the notebook.
+
+Available options:
+
+- `--overwrite` or `--force`: Replace existing PDFs without asking.
+- `--ask`: Confirm each replacement interactively.
 
 Existing files are never replaced by accident.
 
 ## Browser setup
 
-The first conversion checks for Playwright's Chromium browser. If it is missing,
-`nb2pdf` displays a short message and installs it once into Playwright's normal
-browser cache. Later conversions reuse it without another download.
+The first real conversion checks for Playwright's Chromium browser.
+
+If Chromium is missing, Notebook to PDF displays a short message and installs it into Playwright's normal browser cache.
+
+Later conversions reuse the installed browser without downloading it again.
+
+You normally do not need to install Playwright or Chromium yourself.
 
 For manual control:
 
 ```bash
-nb2pdf --install-browser
-nb2pdf my_notebook.ipynb --no-browser-install
+python -m notebook_to_pdf --install-browser
 ```
 
-If automatic setup is disabled and Chromium is missing, `nb2pdf` prints a clear
-recovery message. Run `nb2pdf --install-browser`, or rerun the conversion without
-`--no-browser-install`.
+Disable automatic browser installation for a conversion:
+
+```bash
+python -m notebook_to_pdf my_notebook.ipynb --no-browser-install
+```
+
+If automatic setup is disabled and Chromium is missing, the application displays a recovery message explaining how to install it.
 
 ## Images and notebook contents
 
-Saved code-cell outputs, including plots and images, are kept as saved. Local
-images referenced in Markdown must exist relative to the notebook file:
+Saved code-cell outputs, including plots and images, are preserved.
+
+Local images referenced in Markdown must exist relative to the notebook file.
+
+For example:
 
 ```markdown
 ![Experiment result](results/plot.png)
 ```
 
-Missing local images are reported as conversion failures. Remote image URLs are
-left unchanged and may require network access during rendering.
+Missing local images are reported as conversion failures.
+
+Remote image URLs are left unchanged and may require network access during rendering.
+
+**Important:** Notebook to PDF converts saved notebook content. It does not execute notebook code. Run your cells in Jupyter and save the notebook before converting if you need updated outputs.
 
 ## Troubleshooting
 
-- **Chromium is missing:** rerun without `--no-browser-install`, or run
-  `nb2pdf --install-browser`.
-- **A PDF is not replaced:** use `--overwrite`, or answer `y` when prompted.
-- **A local image is missing:** check its path relative to the notebook folder.
-- **A notebook is reported as corrupted:** open and save it again in Jupyter.
-- **Some content is absent:** run the cells in Jupyter and save before converting.
+### `nb2pdf` is not recognized on Windows
+
+Python may have installed the command-line executable in a Scripts directory that isn't on PATH.
+
+Use the module command instead:
+
+```powershell
+python -m notebook_to_pdf .
+```
+
+To find your Python Scripts directory:
+
+```powershell
+python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+```
+
+You can add that directory to your Windows User PATH if you want to use `nb2pdf` directly.
+
+### Chromium is missing
+
+Run:
+
+```bash
+python -m notebook_to_pdf --install-browser
+```
+
+Alternatively, rerun your conversion without `--no-browser-install`.
+
+### A PDF is not replaced
+
+Use `--overwrite` or `--force`, or answer `y` when prompted.
+
+### A local image is missing
+
+Check that the image exists at the path specified relative to the notebook's directory.
+
+### A notebook is reported as corrupted
+
+Try opening and saving it again in Jupyter.
+
+### Some content is absent
+
+Make sure the relevant notebook cells have been executed and their outputs saved before conversion.
 
 ## Development and tests
 
+Clone the repository and install development dependencies:
+
 ```bash
 python -m pip install -e ".[dev]"
+```
+
+Run the test suite:
+
+```bash
 python -m pytest
+```
+
+Build the main package:
+
+```bash
 python -m build --sdist --wheel
+```
+
+Build the compatibility package:
+
+```bash
 python -m build --sdist --wheel compat/nb2pdf-cli --outdir dist
 ```
 
 ## Community extensions
 
-**Notebook to PDF V2** is an independently developed extension with a Streamlit
-web interface, multiple uploads, public notebook URLs, and batch downloads.
+**Notebook to PDF V2** is an independently developed extension that builds on the original project with a Streamlit web interface, multiple uploads, public notebook URLs, and batch downloads.
 
-[View V2 Project](https://github.com/RoshaanK20/Notebook-to-PDF-v2) |
-[Live Demo](https://notebook-to-pdf-v2.streamlit.app/)
+- [View V2 Project](https://github.com/RoshaanK20/Notebook-to-PDF-v2)
+- [Live Demo](https://notebook-to-pdf-v2.streamlit.app/)
 
 ## License
 
