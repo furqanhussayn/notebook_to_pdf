@@ -59,7 +59,47 @@ notebook-to-pdf ./notebooks --watch --interval 2
 
 Press `Ctrl+C` to stop watching.
 
+<<<<<<< HEAD
 ## CLI reference
+=======
+The legacy script entry point still works after install:
+
+```powershell
+python notebook_to_pdf.py
+```
+
+### Smart overwrite
+
+By default, the converter skips PDFs that are already up to date and only reconverts notebooks that changed. It stores a small sidecar hash next to each PDF (for example `Lab_12.pdf.sha256`) so later runs can compare notebook contents.
+
+```powershell
+python -m notebook_to_pdf                 # smart overwrite (default)
+python -m notebook_to_pdf --force         # always reconvert
+python -m notebook_to_pdf --ask           # prompt y/n before replacing an existing PDF
+```
+
+### Progress and status
+
+Batch conversion shows a progress bar (`Converting: n/total`) and ends with a summary such as:
+
+```text
+Completed: 50/50
+Finished: 12 converted, 35 up to date, 3 empty notebook(s) skipped.
+```
+
+Per-notebook lines still print as `[OK]`, `[SKIP]`, or `[FAIL]`.
+
+### Error reporting
+
+Failed conversions are grouped into clearer categories with a short hint when possible:
+
+- Missing image
+- Corrupted notebook
+- Missing Chromium
+- PDF rendering failed
+
+## Package layout
+>>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
 
 ```text
 notebook-to-pdf [FOLDER] [NOTEBOOK ...]
@@ -107,11 +147,21 @@ python -m pytest
 python -m build
 ```
 
+<<<<<<< HEAD
 Tests use temporary notebooks and do not require personal notebook files or a local Chromium browser.
 
 ## Contributing
 
 Bug reports and focused pull requests are welcome. Please include a test for behavior changes and run `python -m pytest` before submitting a pull request.
+=======
+## Community Extensions
+
+**Notebook to PDF V2**: An independently developed extension of this project that introduces a Streamlit web interface, support for multiple notebook uploads, public notebook URLs, Google Colab URLs, and batch PDF downloads.
+
+The V2 project builds upon the original command-line implementation. All credit for these additional features and the web application goes to its developer.
+
+[View V2 Project](https://github.com/RoshaanK20/Notebook-to-PDF-v2) | [Live Demo](https://notebook-to-pdf-v2.streamlit.app/)
+>>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
 
 ## License
 

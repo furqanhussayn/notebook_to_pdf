@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         default=2.0,
         help="Watch-mode scan interval in seconds (default: 2).",
     )
+<<<<<<< HEAD
     parser.add_argument(
         "--output",
         type=Path,
@@ -82,6 +83,18 @@ def main(argv: list[str] | None = None) -> int:
         "--quiet",
         action="store_true",
         help="Suppress progress output; errors are still reported.",
+=======
+    overwrite = parser.add_mutually_exclusive_group()
+    overwrite.add_argument(
+        "--force",
+        action="store_true",
+        help="Always reconvert notebooks, even when the PDF is already up to date.",
+    )
+    overwrite.add_argument(
+        "--ask",
+        action="store_true",
+        help="Ask before replacing an existing PDF.",
+>>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
     )
     args = parser.parse_args(argv)
 
@@ -116,15 +129,26 @@ def main(argv: list[str] | None = None) -> int:
     if output_dir.exists() and not output_dir.is_dir():
         parser.error(f"output path is not a directory: {output_dir}")
 
+    if args.force:
+        overwrite_mode = "force"
+    elif args.ask:
+        overwrite_mode = "ask"
+    else:
+        overwrite_mode = "smart"
+
     if args.watch:
         if selection_requested:
             parser.error("--watch cannot be combined with notebook selections.")
+<<<<<<< HEAD
         if args.dry_run:
             parser.error("--dry-run cannot be combined with --watch.")
+=======
+>>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
         watch_folder(
             folder,
             args.recursive,
             max(0.5, args.interval),
+<<<<<<< HEAD
             output_dir=output_dir,
             overwrite=args.overwrite,
             quiet=args.quiet,
@@ -140,6 +164,17 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         quiet=args.quiet,
     )
+=======
+            overwrite=overwrite_mode,
+        )
+    else:
+        batch_convert(
+            folder,
+            args.recursive,
+            selectors if selection_requested else None,
+            overwrite=overwrite_mode,
+        )
+>>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
 
 
 if __name__ == "__main__":
