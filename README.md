@@ -1,5 +1,9 @@
 # Notebook to PDF
 
+[![PyPI version](https://img.shields.io/pypi/v/notebook-to-pdf)](https://pypi.org/project/notebook-to-pdf/)
+[![Python versions](https://img.shields.io/pypi/pyversions/notebook-to-pdf)](https://pypi.org/project/notebook-to-pdf/)
+[![License](https://img.shields.io/github/license/furqanhussayn/notebook_to_pdf)](LICENSE)
+
 Convert saved Jupyter notebooks (`.ipynb`) into PDFs with one short command.
 
 Saved cell outputs are preserved, local Markdown images are embedded, and notebook code is never executed.
