@@ -27,9 +27,21 @@ def parse_selection(values: list[str]) -> list[str]:
     return [part.strip() for value in values for part in value.split(",") if part.strip()]
 
 
-def select_notebooks(notebooks: list[Path], selectors: list[str]) -> list[Path]:
+def select_notebooks(
+    notebooks: list[Path],
+    selectors: list[str],
+    *,
+    errors: list[str] | None = None,
+) -> list[Path]:
     """Resolve notebook filenames or numeric lab identifiers."""
     selected = []
+
+    def report(message: str) -> None:
+        if errors is None:
+            print(message)
+        else:
+            errors.append(message)
+
     for selector in selectors:
         requested = Path(selector).name
         requested_stem = Path(requested).stem if requested.lower().endswith(".ipynb") else requested
@@ -52,8 +64,8 @@ def select_notebooks(notebooks: list[Path], selectors: list[str]) -> list[Path]:
             if matches[0] not in selected:
                 selected.append(matches[0])
         elif len(matches) > 1:
-            print(f"[AMBIGUOUS] {selector}: " + ", ".join(path.name for path in matches))
+            report(f"[AMBIGUOUS] {selector}: " + ", ".join(path.name for path in matches))
         else:
-            print(f"[NOT FOUND] No notebook matches: {selector}")
+            report(f"[NOT FOUND] No notebook matches: {selector}")
 
     return selected

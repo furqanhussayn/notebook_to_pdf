@@ -10,15 +10,24 @@ from .file_manager import find_notebooks
 from .notebook_utils import file_signature, is_effectively_empty
 
 
-def watch_folder(folder: Path, recursive: bool, interval: float) -> None:
+def watch_folder(
+    folder: Path,
+    recursive: bool,
+    interval: float,
+    *,
+    output_dir: Path | None = None,
+    overwrite: bool = False,
+    quiet: bool = False,
+) -> None:
     """Watch for new or changed notebooks and convert them after they settle."""
-    output_dir = folder / "PDFs"
+    output_dir = output_dir or folder / "PDFs"
     seen_signatures: dict[Path, str] = {}
     pending: dict[Path, tuple[int, float]] = {}
 
-    print(f"Watching: {folder}")
-    print(f"PDF output: {output_dir}")
-    print("Save or add notebooks in this folder. Press Ctrl+C to stop.\n")
+    if not quiet:
+        print(f"Watching: {folder}")
+        print(f"PDF output: {output_dir}")
+        print("Save or add notebooks in this folder. Press Ctrl+C to stop.\n")
 
     try:
         while True:
@@ -49,11 +58,17 @@ def watch_folder(folder: Path, recursive: bool, interval: float) -> None:
                         continue
 
                     if is_effectively_empty(path):
-                        print(f"[SKIP] Empty notebook (likely open-ended): {path.name}")
+                        if not quiet:
+                            print(f"[SKIP] Empty notebook (likely open-ended): {path.name}")
                         seen_signatures[path] = signature
                         continue
 
-                    if convert_notebook(path, output_dir):
+                    if convert_notebook(
+                        path,
+                        output_dir,
+                        overwrite=overwrite,
+                        quiet=quiet,
+                    ):
                         seen_signatures[path] = signature
                 except (OSError, PermissionError):
                     # The editor/agent may still be writing the file.
@@ -61,4 +76,5 @@ def watch_folder(folder: Path, recursive: bool, interval: float) -> None:
 
             time.sleep(interval)
     except KeyboardInterrupt:
-        print("\nStopped watching.")
+        if not quiet:
+            print("\nStopped watching.")

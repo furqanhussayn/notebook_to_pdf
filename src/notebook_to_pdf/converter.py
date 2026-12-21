@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import sys
+import tempfile
 from pathlib import Path
+from typing import Literal
 
 import nbformat
 from nbconvert import WebPDFExporter
@@ -16,31 +19,42 @@ from .image_handler import inline_local_images
 from .notebook_utils import is_effectively_empty
 
 
-def convert_notebook(notebook_path: Path, output_dir: Path) -> bool:
-    """Convert one notebook to PDF. Returns True on success."""
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = output_dir / f"{notebook_path.stem}.pdf"
-
+def _convert_notebook(
+    notebook_path: Path,
+    output_dir: Path,
+    *,
+    overwrite: bool = False,
+    quiet: bool = False,
+) -> Literal["converted", "skipped", "failed"]:
+    """Convert one notebook; return converted, skipped, or failed."""
     if is_effectively_empty(notebook_path):
-        print(f"[SKIP] Empty notebook (likely open-ended): {notebook_path.name}")
-        return False
+        if not quiet:
+            print(f"[SKIP] Empty notebook (likely open-ended): {notebook_path.name}")
+        return "skipped"
 
+    pdf_path = output_dir / f"{notebook_path.stem}.pdf"
     if pdf_path.exists():
-        while True:
-            try:
-                answer = input(f"{pdf_path.name} already exists. Replace it? [y/n]: ").strip().lower()
-            except EOFError:
-                print(f"[SKIP] Kept existing PDF: {pdf_path}")
-                return False
+        if not overwrite:
+            if quiet:
+                return "skipped"
+            while True:
+                try:
+                    answer = input(
+                        f"{pdf_path.name} already exists. Replace it? [y/n]: "
+                    ).strip().lower()
+                except EOFError:
+                    print(f"[SKIP] Kept existing PDF: {pdf_path}")
+                    return "skipped"
 
-            if answer == "y":
-                break
-            if answer == "n":
-                print(f"[SKIP] Kept existing PDF: {pdf_path}")
-                return False
-            print("Please enter y or n.")
+                if answer == "y":
+                    break
+                if answer == "n":
+                    print(f"[SKIP] Kept existing PDF: {pdf_path}")
+                    return "skipped"
+                print("Please enter y or n.")
 
     try:
+        output_dir.mkdir(parents=True, exist_ok=True)
         exporter = WebPDFExporter()
         exporter.exclude_input_prompt = True
         exporter.exclude_output_prompt = True
@@ -59,15 +73,46 @@ def convert_notebook(notebook_path: Path, output_dir: Path) -> bool:
         body, _resources = exporter.from_notebook_node(notebook, resources=resources)
 
         # Write only after successful conversion, avoiding half-written PDFs.
-        temporary_pdf = pdf_path.with_suffix(".tmp.pdf")
-        temporary_pdf.write_bytes(body)
-        temporary_pdf.replace(pdf_path)
+        temporary_file = tempfile.NamedTemporaryFile(
+            mode="wb",
+            prefix=f".{notebook_path.stem}.",
+            suffix=".tmp.pdf",
+            dir=output_dir,
+            delete=False,
+        )
+        temporary_pdf = Path(temporary_file.name)
+        try:
+            with temporary_file:
+                temporary_file.write(body)
+            temporary_pdf.replace(pdf_path)
+        finally:
+            temporary_pdf.unlink(missing_ok=True)
 
-        print(f"[OK]   {notebook_path.name} -> {pdf_path}")
-        return True
+        if not quiet:
+            print(f"[OK]   {notebook_path.name} -> {pdf_path}")
+        return "converted"
     except Exception as error:
-        print(format_conversion_failure(notebook_path, error))
-        return False
+        print(format_conversion_failure(notebook_path, error), file=sys.stderr)
+        return "failed"
+
+
+def convert_notebook(
+    notebook_path: Path,
+    output_dir: Path,
+    *,
+    overwrite: bool = False,
+    quiet: bool = False,
+) -> bool:
+    """Convert one notebook to PDF. Returns True on success."""
+    return (
+        _convert_notebook(
+            notebook_path,
+            output_dir,
+            overwrite=overwrite,
+            quiet=quiet,
+        )
+        == "converted"
+    )
 
 
 def format_conversion_failure(notebook_path: Path, error: BaseException) -> str:
@@ -161,29 +206,79 @@ def classify_conversion_error(error: BaseException) -> tuple[str, str, str]:
     return ("Conversion failed", f"{type(error).__name__}: {message}", "")
 
 
-def batch_convert(folder: Path, recursive: bool, selectors: list[str] | None = None) -> None:
-    """Convert all matching notebooks in a folder."""
-    output_dir = folder / "PDFs"
+def batch_convert(
+    folder: Path,
+    recursive: bool,
+    selectors: list[str] | None = None,
+    *,
+    output_dir: Path | None = None,
+    overwrite: bool = False,
+    dry_run: bool = False,
+    quiet: bool = False,
+) -> int:
+    """Convert matching notebooks and return a nonzero status on failures."""
+    output_dir = output_dir or folder / "PDFs"
     available = sorted(find_notebooks(folder, output_dir, recursive))
-    notebooks = select_notebooks(available, selectors) if selectors is not None else available
+    selection_errors: list[str] = []
+    notebooks = (
+        select_notebooks(available, selectors, errors=selection_errors)
+        if selectors is not None
+        else available
+    )
+    for error in selection_errors:
+        print(error, file=sys.stderr)
 
     if not notebooks:
-        if selectors is None:
+        if not quiet and selectors is None:
             print(f"No .ipynb files found in: {folder}")
-        else:
+        elif not quiet:
             print("No selected notebooks to convert.")
-        return
+        return 1 if selection_errors else 0
 
-    print(f"Found {len(notebooks)} notebook(s). Output folder: {output_dir}\n")
+    if dry_run:
+        planned = 0
+        skipped = 0
+        for notebook in notebooks:
+            if is_effectively_empty(notebook):
+                skipped += 1
+                if not quiet:
+                    print(f"[SKIP] Empty notebook (likely open-ended): {notebook.name}")
+                continue
+            planned += 1
+            if not quiet:
+                pdf_path = output_dir / f"{notebook.stem}.pdf"
+                print(f"[DRY-RUN] {notebook} -> {pdf_path}")
+        if not quiet:
+            print(
+                f"\nDry run: {planned} notebook(s) would be converted, "
+                f"{skipped} empty notebook(s) skipped."
+            )
+        return 0
+
+    if not quiet:
+        print(f"Found {len(notebooks)} notebook(s). Output folder: {output_dir}\n")
     succeeded = 0
     skipped = 0
+    failed = 0
 
     for notebook in notebooks:
-        if is_effectively_empty(notebook):
-            print(f"[SKIP] Empty notebook (likely open-ended): {notebook.name}")
-            skipped += 1
-        elif convert_notebook(notebook, output_dir):
+        outcome = _convert_notebook(
+            notebook,
+            output_dir,
+            overwrite=overwrite,
+            quiet=quiet,
+        )
+        if outcome == "converted":
             succeeded += 1
+        elif outcome == "skipped":
+            skipped += 1
+        else:
+            failed += 1
 
-    print(f"\nFinished: {succeeded} converted, {skipped} empty notebook(s) skipped.")
-    print(f"PDFs saved in: {output_dir}")
+    if not quiet:
+        print(
+            f"\nFinished: {succeeded} converted, {skipped} skipped, "
+            f"{failed} failed."
+        )
+        print(f"PDFs saved in: {output_dir}")
+    return 1 if failed or selection_errors else 0

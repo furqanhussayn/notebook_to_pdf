@@ -27,4 +27,4 @@ _prepare_import_path()
 from notebook_to_pdf.cli import main  # noqa: E402
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

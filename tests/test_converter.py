@@ -1,6 +1,7 @@
 """Tests for PDF conversion helpers and error reporting."""
 
 from pathlib import Path
+import base64
 from unittest.mock import patch
 
 import nbformat
@@ -117,3 +118,144 @@ def test_answer_yes_replaces_existing_pdf(tmp_path: Path):
 
     assert result is True
     assert pdf_path.read_bytes() == b"replacement PDF"
+
+
+def test_batch_converts_nested_notebooks_to_custom_path_with_spaces(
+    tmp_path: Path,
+):
+    notebook_path = tmp_path / "nested folder" / "demo.ipynb"
+    notebook_path.parent.mkdir()
+    notebook_path.write_text(
+        nbformat.writes(
+            nbformat.v4.new_notebook(
+                cells=[nbformat.v4.new_markdown_cell("A sample notebook")]
+            )
+        ),
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "PDF exports"
+
+    class FakeExporter:
+        exclude_input_prompt = False
+        exclude_output_prompt = False
+
+        def from_notebook_node(self, notebook, resources):
+            return b"generated PDF", resources
+
+    with patch.object(converter, "WebPDFExporter", FakeExporter):
+        status = converter.batch_convert(
+            tmp_path,
+            recursive=True,
+            output_dir=output_dir,
+            overwrite=True,
+        )
+
+    assert status == 0
+    assert (output_dir / "demo.pdf").read_bytes() == b"generated PDF"
+
+
+def test_conversion_preserves_tables_unicode_and_saved_plot_outputs(
+    tmp_path: Path,
+):
+    plot = base64.b64encode(b"saved plot image").decode("ascii")
+    notebook_path = tmp_path / "content.ipynb"
+    notebook = nbformat.v4.new_notebook(
+        cells=[
+            nbformat.v4.new_markdown_cell(
+                "# Café\n\n| A | B |\n| - | - |\n| 1 | два |"
+            ),
+            nbformat.v4.new_code_cell(
+                "print('你好')",
+                outputs=[
+                    nbformat.v4.new_output(
+                        "display_data",
+                        data={"image/png": plot, "text/plain": "plot"},
+                        metadata={},
+                    )
+                ],
+            ),
+        ]
+    )
+    notebook_path.write_text(nbformat.writes(notebook), encoding="utf-8")
+    observed = {}
+
+    class FakeExporter:
+        exclude_input_prompt = False
+        exclude_output_prompt = False
+
+        def from_notebook_node(self, received_notebook, resources):
+            observed["notebook"] = received_notebook
+            return b"generated PDF", resources
+
+    with patch.object(converter, "WebPDFExporter", FakeExporter):
+        result = convert_notebook(notebook_path, tmp_path / "output")
+
+    assert result is True
+    converted_notebook = observed["notebook"]
+    assert "| A | B |" in converted_notebook.cells[0].source
+    assert "Café" in converted_notebook.cells[0].source
+    assert converted_notebook.cells[1].outputs[0].data["image/png"] == plot
+
+
+def test_missing_image_causes_batch_failure(tmp_path: Path, capsys):
+    notebook_path = tmp_path / "broken-image.ipynb"
+    notebook_path.write_text(
+        nbformat.writes(
+            nbformat.v4.new_notebook(
+                cells=[nbformat.v4.new_markdown_cell("![missing](missing.png)")]
+            )
+        ),
+        encoding="utf-8",
+    )
+
+    status = converter.batch_convert(tmp_path, recursive=False)
+
+    assert status == 1
+    assert "Missing image" in capsys.readouterr().err
+
+
+def test_empty_and_large_notebooks_are_handled_without_browser(tmp_path: Path):
+    empty_path = tmp_path / "empty.ipynb"
+    empty_path.write_text(
+        nbformat.writes(nbformat.v4.new_notebook()),
+        encoding="utf-8",
+    )
+    large_path = tmp_path / "large.ipynb"
+    large_notebook = nbformat.v4.new_notebook(
+        cells=[
+            nbformat.v4.new_code_cell(f"value_{index} = {index}")
+            for index in range(250)
+        ]
+    )
+    large_path.write_text(nbformat.writes(large_notebook), encoding="utf-8")
+    seen_cell_counts = []
+
+    class FakeExporter:
+        exclude_input_prompt = False
+        exclude_output_prompt = False
+
+        def from_notebook_node(self, notebook, resources):
+            seen_cell_counts.append(len(notebook.cells))
+            return b"generated PDF", resources
+
+    with patch.object(converter, "WebPDFExporter", FakeExporter):
+        status = converter.batch_convert(
+            tmp_path,
+            recursive=False,
+            overwrite=True,
+            quiet=True,
+        )
+
+    assert status == 0
+    assert seen_cell_counts == [250]
+    assert not (tmp_path / "PDFs" / "empty.pdf").exists()
+    assert (tmp_path / "PDFs" / "large.pdf").exists()
+
+
+def test_invalid_notebook_returns_failure_status(tmp_path: Path, capsys):
+    (tmp_path / "invalid.ipynb").write_text("{not valid json", encoding="utf-8")
+
+    status = converter.batch_convert(tmp_path, recursive=False, quiet=True)
+
+    assert status == 1
+    assert "Corrupted notebook" in capsys.readouterr().err

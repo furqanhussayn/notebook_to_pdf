@@ -25,7 +25,7 @@ def _ensure_dependencies() -> None:
         raise SystemExit(1)
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None) -> int:
     """Parse arguments and run conversion or watch mode."""
     _ensure_dependencies()
     configure_logging()
@@ -62,6 +62,27 @@ def main(argv: list[str] | None = None) -> None:
         default=2.0,
         help="Watch-mode scan interval in seconds (default: 2).",
     )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        metavar="DIR",
+        help="PDF output directory (default: <notebook-folder>/PDFs).",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Replace existing PDFs without prompting.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List notebooks that would be converted without creating PDFs.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress progress output; errors are still reported.",
+    )
     args = parser.parse_args(argv)
 
     selectors = parse_selection(args.selection)
@@ -85,15 +106,40 @@ def main(argv: list[str] | None = None) -> None:
             folder = candidate.resolve()
 
     if not folder.is_dir():
-        print(f"Folder does not exist: {folder}")
-        raise SystemExit(2)
+        parser.error(f"folder does not exist: {folder}")
+
+    output_dir = (
+        args.output.expanduser().resolve()
+        if args.output is not None
+        else folder / "PDFs"
+    )
+    if output_dir.exists() and not output_dir.is_dir():
+        parser.error(f"output path is not a directory: {output_dir}")
 
     if args.watch:
         if selection_requested:
             parser.error("--watch cannot be combined with notebook selections.")
-        watch_folder(folder, args.recursive, max(0.5, args.interval))
-    else:
-        batch_convert(folder, args.recursive, selectors if selection_requested else None)
+        if args.dry_run:
+            parser.error("--dry-run cannot be combined with --watch.")
+        watch_folder(
+            folder,
+            args.recursive,
+            max(0.5, args.interval),
+            output_dir=output_dir,
+            overwrite=args.overwrite,
+            quiet=args.quiet,
+        )
+        return 0
+
+    return batch_convert(
+        folder,
+        args.recursive,
+        selectors if selection_requested else None,
+        output_dir=output_dir,
+        overwrite=args.overwrite,
+        dry_run=args.dry_run,
+        quiet=args.quiet,
+    )
 
 
 if __name__ == "__main__":

@@ -1,114 +1,118 @@
 # Notebook to PDF
 
-Convert Jupyter notebooks and their saved outputs into clean PDFs without copying code or screenshots by hand.
+Notebook to PDF converts saved Jupyter notebooks (`.ipynb`) into PDFs. It includes saved cell outputs, embeds local images used in Markdown, and does not execute notebook code.
 
-The converter preserves saved notebook outputs, embeds local images used in Markdown, and writes PDFs to a `PDFs` folder beside the notebooks. It does not execute your lab notebooks.
+## Features
 
-## Requirements
+- Convert one notebook, selected notebooks, or every notebook in a folder.
+- Optionally include nested folders or watch a folder for changes.
+- Write PDFs to a chosen directory; preview a batch without converting.
+- Preserve existing PDFs unless replacement is confirmed or `--overwrite` is used.
+- Embed local Markdown images so PDF rendering does not rely on external file paths.
+- Skip empty notebooks and report invalid notebooks or rendering failures.
 
-- Python 3.9 or newer
-- Chromium for Playwright
+## Installation
 
-Install the package and browser support:
+Python 3.10 or newer is required.
 
-```powershell
-python -m pip install -e ".[dev]"
+```console
+python -m pip install notebook-to-pdf
 python -m playwright install chromium
 ```
 
-Or install dependencies from `requirements.txt`:
-
-```powershell
-python -m pip install -r requirements.txt
-python -m playwright install chromium
-```
+The package uses `nbconvert`'s WebPDF exporter. Chromium is required for PDF rendering; install it once with the Playwright command above.
 
 ## Usage
 
-Convert every notebook in the current folder:
+Convert every notebook in the current folder. PDFs are written to `PDFs` beside the notebooks:
 
-```powershell
-python -m notebook_to_pdf
+```console
+notebook-to-pdf
 ```
 
-Convert only selected notebooks by lab number or filename. Separate selections with commas:
+Convert notebooks from another folder, including nested folders:
 
-```powershell
-python -m notebook_to_pdf 12,13
-python -m notebook_to_pdf Lab_12.ipynb,Lab_13.ipynb
+```console
+notebook-to-pdf ./notebooks --recursive
 ```
 
-Convert notebooks from another folder:
+Select notebooks by filename or number (comma-separated selections are supported):
 
-```powershell
-python -m notebook_to_pdf "C:\path\to\labs"
-python -m notebook_to_pdf "C:\path\to\labs" 12,13
+```console
+notebook-to-pdf ./notebooks Lab_12.ipynb,Lab_13.ipynb
+notebook-to-pdf ./notebooks 12,13
 ```
 
-Search subfolders too:
+Choose an output directory, replace existing PDFs without prompting, or preview a batch:
 
-```powershell
-python -m notebook_to_pdf "C:\path\to\labs" --recursive
+```console
+notebook-to-pdf ./notebooks --output ./exports
+notebook-to-pdf ./notebooks --output ./exports --overwrite
+notebook-to-pdf ./notebooks --recursive --dry-run
 ```
 
-Watch a folder and automatically convert new or changed notebooks:
+Use `--quiet` to suppress progress output while keeping errors visible. Watch mode remains available:
 
-```powershell
-python -m notebook_to_pdf "C:\path\to\labs" --watch
+```console
+notebook-to-pdf ./notebooks --watch --interval 2
 ```
 
-Press `Ctrl+C` to stop watch mode.
+Press `Ctrl+C` to stop watching.
 
-When a matching PDF already exists, the converter asks whether to replace it. Enter `y` to replace it or `n` to keep the existing PDF.
-
-The legacy script entry point still works after install:
-
-```powershell
-python notebook_to_pdf.py
-```
-
-## Package layout
+## CLI reference
 
 ```text
-src/
-  notebook_to_pdf/
-    cli.py             # argument parsing and orchestration
-    converter.py       # PDF conversion and error reporting
-    notebook_utils.py  # empty-notebook checks and file hashing
-    image_handler.py   # local image embedding
-    file_manager.py    # notebook discovery and selection
-    watcher.py         # watch-mode folder monitoring
-    exceptions.py      # package exceptions
-    logging_config.py  # logging setup
+notebook-to-pdf [FOLDER] [NOTEBOOK ...]
+                [--recursive] [--watch] [--interval SECONDS]
+                [--output DIR] [--overwrite] [--dry-run] [--quiet]
 ```
 
-## Images and outputs
+- `FOLDER`: notebook directory; defaults to the current directory. If omitted as a directory, a first positional filename or number is treated as a selection.
+- `NOTEBOOK`: optional filename(s) or notebook number(s); separate selections with commas.
+- `--recursive`: search nested folders.
+- `--output DIR`: output directory; defaults to `<notebook-folder>/PDFs`.
+- `--overwrite`: replace an existing PDF without asking.
+- `--dry-run`: list non-empty notebooks that would be converted without creating PDFs.
+- `--quiet`: suppress progress messages; errors remain visible.
+- `--watch`: monitor for new or changed notebooks.
+- `--interval SECONDS`: watch scan interval (default: 2 seconds; minimum effective interval: 0.5 seconds).
 
-- Saved code-cell outputs are included as shown; the converter does not run notebook code.
-- Local images referenced in Markdown are embedded in the PDF, so image rendering does not depend on the PDF browser finding files on disk.
-- Keep local image files next to their notebook and use relative paths, for example:
+The command returns a nonzero exit status for an invalid input folder, failed conversions, or unmatched/ambiguous selections. Empty folders and empty notebooks are not conversion errors.
 
-  ```markdown
-  <img src="results/plot.png" width="320" alt="Experiment result">
-  ```
+## Images and notebook contents
 
-- Missing local image files are reported as conversion failures instead of silently disappearing.
-- Truly empty notebooks are skipped.
+Saved code-cell outputs (including plots and images) are kept as saved; notebooks are never executed. Local images referenced in Markdown must exist relative to the notebook file. For example:
 
-## Demo and tests
-
-`test.ipynb` is a small, runnable example with a saved plot and a local Markdown image. Run it in Jupyter, then convert it with:
-
-```powershell
-python -m notebook_to_pdf test.ipynb
+```markdown
+![Experiment result](results/plot.png)
 ```
 
-Run the unit tests with:
+Missing local images are reported as conversion failures. Remote image URLs are left unchanged and may require network access during rendering.
 
-```powershell
-python -m pytest -v
+## Troubleshooting
+
+- **Chromium is missing:** run `python -m playwright install chromium`.
+- **A PDF is not replaced:** use `--overwrite`, or answer `y` when prompted.
+- **A local image is missing:** check its Markdown path relative to the notebook's directory.
+- **A notebook is reported as corrupted:** open and save it again with Jupyter, then retry.
+- **Some content is absent:** conversion includes saved outputs only; run cells in Jupyter and save the notebook before converting.
+
+## Development and tests
+
+Clone the repository, then install the project and development dependencies:
+
+```console
+python -m pip install -e ".[dev]"
+python -m pytest
+python -m build
 ```
+
+Tests use temporary notebooks and do not require personal notebook files or a local Chromium browser.
+
+## Contributing
+
+Bug reports and focused pull requests are welcome. Please include a test for behavior changes and run `python -m pytest` before submitting a pull request.
 
 ## License
 
-This project is released under the MIT License. See [LICENSE](LICENSE).
+Released under the MIT License. See [LICENSE](LICENSE).
