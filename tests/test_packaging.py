@@ -18,8 +18,8 @@ def test_nb2pdf_alias_is_lightweight_and_pins_the_application():
     pyproject = (alias_dir / "pyproject.toml").read_text(encoding="utf-8")
 
     assert 'name = "nb2pdf-cli"' in pyproject
-    assert 'version = "0.1.1"' in pyproject
-    assert '"notebook-to-pdf==0.1.1"' in pyproject
+    assert 'version = "0.1.2"' in pyproject
+    assert '"notebook-to-pdf==0.1.2"' in pyproject
     assert "[project.scripts]" not in pyproject
     assert (alias_dir / "src" / "nb2pdf_alias" / "__init__.py").is_file()
 

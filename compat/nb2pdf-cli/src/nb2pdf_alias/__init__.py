@@ -3,4 +3,4 @@
 The real implementation lives in :mod:`notebook_to_pdf`.
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

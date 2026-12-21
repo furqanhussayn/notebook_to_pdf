@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nb2pdf-cli"
-version = "0.1.1"
+version = "0.1.2"
 description = "Short-name alias for notebook-to-pdf"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Furqan Hussayn" }]
 requires-python = ">=3.10"
 dependencies = [
-    "notebook-to-pdf==0.1.1",
+    "notebook-to-pdf==0.1.2",
 ]
 
 [project.urls]
