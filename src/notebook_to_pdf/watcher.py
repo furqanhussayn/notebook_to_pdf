@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from .browser import prepare_browser
 from .converter import OverwriteMode, convert_notebook
 from .file_manager import find_notebooks
 from .notebook_utils import file_signature, is_effectively_empty
@@ -14,19 +15,21 @@ def watch_folder(
     folder: Path,
     recursive: bool,
     interval: float,
-<<<<<<< HEAD
     *,
     output_dir: Path | None = None,
-    overwrite: bool = False,
-    quiet: bool = False,
-=======
     overwrite: OverwriteMode = "smart",
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
+    quiet: bool = False,
+    browser_auto_install: bool | None = None,
 ) -> None:
-    """Watch for new or changed notebooks and convert them after they settle."""
+    """Watch for new or changed notebooks and convert them after they settle.
+
+    ``browser_auto_install`` is checked only when the first convertible notebook
+    is found. ``None`` skips the check for library callers.
+    """
     output_dir = output_dir or folder / "PDFs"
     seen_signatures: dict[Path, str] = {}
     pending: dict[Path, tuple[int, float]] = {}
+    browser_ready: bool | None = None
 
     if not quiet:
         print(f"Watching: {folder}")
@@ -67,16 +70,17 @@ def watch_folder(
                         seen_signatures[path] = signature
                         continue
 
-<<<<<<< HEAD
+                    if browser_ready is None and browser_auto_install is not None:
+                        if not prepare_browser(auto_install=browser_auto_install).ready:
+                            return
+                        browser_ready = True
+
                     if convert_notebook(
                         path,
                         output_dir,
                         overwrite=overwrite,
                         quiet=quiet,
                     ):
-=======
-                    if convert_notebook(path, output_dir, overwrite=overwrite):
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
                         seen_signatures[path] = signature
                 except (OSError, PermissionError):
                     # The editor/agent may still be writing the file.

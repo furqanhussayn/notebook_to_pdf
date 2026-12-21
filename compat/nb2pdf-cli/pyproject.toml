@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nb2pdf-cli"
+version = "0.1.1"
+description = "Short-name alias for notebook-to-pdf"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Furqan Hussayn" }]
+requires-python = ">=3.10"
+dependencies = [
+    "notebook-to-pdf==0.1.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/furqanhussayn/notebook_to_pdf"
+Repository = "https://github.com/furqanhussayn/notebook_to_pdf"
+Issues = "https://github.com/furqanhussayn/notebook_to_pdf/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nb2pdf_alias"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/pyproject.toml",
+    "/README.md",
+    "/src/nb2pdf_alias",
+]

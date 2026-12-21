@@ -1,5 +1,6 @@
 """Convert Jupyter notebooks to PDFs."""
 
+from .browser import BrowserSetupError, chromium_is_installed, install_chromium
 from .converter import (
     ConversionOutcome,
     batch_convert,
@@ -19,15 +20,18 @@ from .notebook_utils import (
 from .watcher import watch_folder
 
 __all__ = [
+    "BrowserSetupError",
     "ConversionOutcome",
     "NotebookToPdfError",
     "batch_convert",
+    "chromium_is_installed",
     "classify_conversion_error",
     "convert_notebook",
     "file_signature",
     "find_notebooks",
     "format_conversion_failure",
     "inline_local_images",
+    "install_chromium",
     "is_effectively_empty",
     "local_image_data_uri",
     "parse_selection",
@@ -37,4 +41,4 @@ __all__ = [
     "watch_folder",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

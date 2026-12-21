@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-<<<<<<< HEAD
+import subprocess
 import sys
 import tempfile
-=======
 from collections.abc import Callable
 from enum import Enum
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
 from pathlib import Path
 from typing import Literal
 
@@ -20,6 +18,7 @@ from nbformat.reader import NotJSONError
 from nbformat.validator import ValidationError as NotebookValidationError
 from tqdm import tqdm
 
+from .browser import BrowserSetupError, prepare_browser
 from .file_manager import find_notebooks, select_notebooks
 from .image_handler import inline_local_images
 from .notebook_utils import (
@@ -33,41 +32,6 @@ StatusWriter = Callable[[str], None]
 OverwriteMode = Literal["smart", "ask", "force"]
 
 
-<<<<<<< HEAD
-def _convert_notebook(
-    notebook_path: Path,
-    output_dir: Path,
-    *,
-    overwrite: bool = False,
-    quiet: bool = False,
-) -> Literal["converted", "skipped", "failed"]:
-    """Convert one notebook; return converted, skipped, or failed."""
-    if is_effectively_empty(notebook_path):
-        if not quiet:
-            print(f"[SKIP] Empty notebook (likely open-ended): {notebook_path.name}")
-        return "skipped"
-
-    pdf_path = output_dir / f"{notebook_path.stem}.pdf"
-    if pdf_path.exists():
-        if not overwrite:
-            if quiet:
-                return "skipped"
-            while True:
-                try:
-                    answer = input(
-                        f"{pdf_path.name} already exists. Replace it? [y/n]: "
-                    ).strip().lower()
-                except EOFError:
-                    print(f"[SKIP] Kept existing PDF: {pdf_path}")
-                    return "skipped"
-
-                if answer == "y":
-                    break
-                if answer == "n":
-                    print(f"[SKIP] Kept existing PDF: {pdf_path}")
-                    return "skipped"
-                print("Please enter y or n.")
-=======
 class ConversionOutcome(Enum):
     """Result of attempting to convert one notebook."""
 
@@ -81,56 +45,75 @@ class ConversionOutcome(Enum):
         return self is ConversionOutcome.CONVERTED
 
 
+def _normalize_overwrite(overwrite: OverwriteMode | bool) -> OverwriteMode:
+    """Accept the former boolean option while supporting explicit modes."""
+    if overwrite is True:
+        return "force"
+    if overwrite is False:
+        return "ask"
+    if overwrite not in ("smart", "ask", "force"):
+        raise ValueError(f"Unknown overwrite mode: {overwrite}")
+    return overwrite
+
+
 def convert_notebook(
     notebook_path: Path,
     output_dir: Path,
     status: StatusWriter = print,
-    overwrite: OverwriteMode = "smart",
+    overwrite: OverwriteMode | bool = "smart",
+    *,
+    quiet: bool = False,
+    output_path: Path | None = None,
 ) -> ConversionOutcome:
-    """Convert one notebook to PDF.
+    """Convert one notebook, optionally skipping an up-to-date output.
 
-    overwrite:
-        smart — skip when the PDF matches the notebook; reconvert when it changed
-        ask — prompt before replacing an existing PDF
-        force — always reconvert
+    ``smart`` skips a PDF whose stored notebook signature matches. ``ask``
+    prompts before replacement, while ``force`` always regenerates the PDF.
+    ``output_path`` overrides the generated PDF filename for a single notebook.
     """
-    output_dir.mkdir(parents=True, exist_ok=True)
-    pdf_path = output_dir / f"{notebook_path.stem}.pdf"
+    overwrite = _normalize_overwrite(overwrite)
+
+    def report(message: str) -> None:
+        if not quiet:
+            status(message)
 
     if is_effectively_empty(notebook_path):
-        status(f"[SKIP] Empty notebook (likely open-ended): {notebook_path.name}")
+        report(f"[SKIP] Empty notebook (likely open-ended): {notebook_path.name}")
         return ConversionOutcome.SKIPPED_EMPTY
 
-    if pdf_path.exists() and overwrite == "smart" and pdf_is_up_to_date(notebook_path, pdf_path):
-        # Persist a signature for legacy PDFs that only passed the mtime check.
+    pdf_path = output_path if output_path is not None else output_dir / f"{notebook_path.stem}.pdf"
+    if pdf_path.exists() and overwrite == "smart" and pdf_is_up_to_date(
+        notebook_path, pdf_path
+    ):
+        # Backfill a signature for older PDFs considered current by mtime.
         write_stored_signature(pdf_path, file_signature(notebook_path))
-        status(f"[SKIP] Up to date: {notebook_path.name}")
+        report(f"[SKIP] Up to date: {notebook_path.name}")
         return ConversionOutcome.SKIPPED_UP_TO_DATE
 
     if pdf_path.exists() and overwrite == "ask":
         while True:
             try:
-                answer = input(f"{pdf_path.name} already exists. Replace it? [y/n]: ").strip().lower()
+                answer = input(
+                    f"{pdf_path.name} already exists. Replace it? [y/n]: "
+                ).strip().lower()
             except EOFError:
-                status(f"[SKIP] Kept existing PDF: {pdf_path}")
+                report(f"[SKIP] Kept existing PDF: {pdf_path}")
                 return ConversionOutcome.SKIPPED_KEEP_EXISTING
 
             if answer == "y":
                 break
             if answer == "n":
-                status(f"[SKIP] Kept existing PDF: {pdf_path}")
+                report(f"[SKIP] Kept existing PDF: {pdf_path}")
                 return ConversionOutcome.SKIPPED_KEEP_EXISTING
-            status("Please enter y or n.")
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
+            report("Please enter y or n.")
 
     try:
-        output_dir.mkdir(parents=True, exist_ok=True)
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
         exporter = WebPDFExporter()
         exporter.exclude_input_prompt = True
         exporter.exclude_output_prompt = True
 
-        # Embed local Markdown images before rendering so WebPDF never relies on
-        # the browser resolving paths outside the notebook's directory.
+        # Inline local Markdown images so rendering does not depend on file URLs.
         notebook = nbformat.read(notebook_path, as_version=4)
         inline_local_images(notebook, notebook_path)
         resources = {
@@ -142,60 +125,27 @@ def convert_notebook(
         }
         body, _resources = exporter.from_notebook_node(notebook, resources=resources)
 
-        # Write only after successful conversion, avoiding half-written PDFs.
-<<<<<<< HEAD
-        temporary_file = tempfile.NamedTemporaryFile(
+        # Replace the destination only after successful conversion and writing.
+        with tempfile.NamedTemporaryFile(
             mode="wb",
             prefix=f".{notebook_path.stem}.",
             suffix=".tmp.pdf",
-            dir=output_dir,
+            dir=pdf_path.parent,
             delete=False,
-        )
-        temporary_pdf = Path(temporary_file.name)
+        ) as temporary_file:
+            temporary_pdf = Path(temporary_file.name)
+            temporary_file.write(body)
         try:
-            with temporary_file:
-                temporary_file.write(body)
             temporary_pdf.replace(pdf_path)
         finally:
             temporary_pdf.unlink(missing_ok=True)
 
-        if not quiet:
-            print(f"[OK]   {notebook_path.name} -> {pdf_path}")
-        return "converted"
-    except Exception as error:
-        print(format_conversion_failure(notebook_path, error), file=sys.stderr)
-        return "failed"
-
-
-def convert_notebook(
-    notebook_path: Path,
-    output_dir: Path,
-    *,
-    overwrite: bool = False,
-    quiet: bool = False,
-) -> bool:
-    """Convert one notebook to PDF. Returns True on success."""
-    return (
-        _convert_notebook(
-            notebook_path,
-            output_dir,
-            overwrite=overwrite,
-            quiet=quiet,
-        )
-        == "converted"
-    )
-=======
-        temporary_pdf = pdf_path.with_suffix(".tmp.pdf")
-        temporary_pdf.write_bytes(body)
-        temporary_pdf.replace(pdf_path)
         write_stored_signature(pdf_path, file_signature(notebook_path))
-
-        status(f"[OK]   {notebook_path.name} -> {pdf_path}")
+        report(f"[OK]   {notebook_path.name} -> {pdf_path}")
         return ConversionOutcome.CONVERTED
     except Exception as error:
-        status(format_conversion_failure(notebook_path, error))
+        print(format_conversion_failure(notebook_path, error), file=sys.stderr)
         return ConversionOutcome.FAILED
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
 
 
 def format_conversion_failure(notebook_path: Path, error: BaseException) -> str:
@@ -248,6 +198,23 @@ def classify_conversion_error(error: BaseException) -> tuple[str, str, str]:
             "The file is not valid notebook JSON; restore or re-export it from Jupyter.",
         )
 
+    if isinstance(error, BrowserSetupError):
+        return (
+            "Browser installation failed",
+            message,
+            "Check your internet connection, disk space, and permissions, then "
+            "retry with nb2pdf --install-browser.",
+        )
+
+    command = str(getattr(error, "cmd", "")).lower()
+    if isinstance(error, subprocess.CalledProcessError) and "playwright" in command:
+        return (
+            "Browser installation failed",
+            message,
+            "Check your internet connection, disk space, and permissions, then "
+            "retry with nb2pdf --install-browser.",
+        )
+
     chromium_markers = (
         "no suitable chromium",
         "chromium executable",
@@ -293,21 +260,22 @@ def batch_convert(
     folder: Path,
     recursive: bool,
     selectors: list[str] | None = None,
-<<<<<<< HEAD
     *,
     output_dir: Path | None = None,
-    overwrite: bool = False,
+    output_file: Path | None = None,
+    overwrite: OverwriteMode | bool = "smart",
     dry_run: bool = False,
     quiet: bool = False,
+    browser_auto_install: bool | None = None,
 ) -> int:
-    """Convert matching notebooks and return a nonzero status on failures."""
+    """Convert matching notebooks and return a nonzero status on failures.
+
+    ``browser_auto_install`` controls first-use Chromium setup. ``None`` skips
+    the browser check entirely for library callers; the CLI always passes an
+    explicit boolean.
+    """
+    overwrite_mode = _normalize_overwrite(overwrite)
     output_dir = output_dir or folder / "PDFs"
-=======
-    overwrite: OverwriteMode = "smart",
-) -> None:
-    """Convert all matching notebooks in a folder."""
-    output_dir = folder / "PDFs"
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
     available = sorted(find_notebooks(folder, output_dir, recursive))
     selection_errors: list[str] = []
     notebooks = (
@@ -325,93 +293,96 @@ def batch_convert(
             print("No selected notebooks to convert.")
         return 1 if selection_errors else 0
 
-<<<<<<< HEAD
+    if output_file is not None and len(notebooks) != 1:
+        print(
+            "[FAIL] A .pdf output filename can only be used with one notebook.",
+            file=sys.stderr,
+        )
+        return 1
+
+    destination = output_file if output_file is not None else output_dir
+
     if dry_run:
         planned = 0
-        skipped = 0
+        empty = 0
         for notebook in notebooks:
             if is_effectively_empty(notebook):
-                skipped += 1
+                empty += 1
                 if not quiet:
                     print(f"[SKIP] Empty notebook (likely open-ended): {notebook.name}")
                 continue
             planned += 1
             if not quiet:
-                pdf_path = output_dir / f"{notebook.stem}.pdf"
-                print(f"[DRY-RUN] {notebook} -> {pdf_path}")
+                target = output_file or output_dir / (notebook.stem + ".pdf")
+                print(f"[DRY-RUN] {notebook} -> {target}")
         if not quiet:
             print(
                 f"\nDry run: {planned} notebook(s) would be converted, "
-                f"{skipped} empty notebook(s) skipped."
+                f"{empty} empty notebook(s) skipped."
             )
-        return 0
+        return 1 if selection_errors else 0
+
+    if browser_auto_install is not None and any(
+        not is_effectively_empty(notebook) for notebook in notebooks
+    ):
+        if not prepare_browser(auto_install=browser_auto_install).ready:
+            return 1
 
     if not quiet:
-        print(f"Found {len(notebooks)} notebook(s). Output folder: {output_dir}\n")
-    succeeded = 0
-    skipped = 0
-    failed = 0
+        label = "Output file" if output_file is not None else "Output folder"
+        print(f"Found {len(notebooks)} notebook(s). {label}: {destination}\n")
 
-    for notebook in notebooks:
-        outcome = _convert_notebook(
-            notebook,
-            output_dir,
-            overwrite=overwrite,
-            quiet=quiet,
-        )
-        if outcome == "converted":
-            succeeded += 1
-        elif outcome == "skipped":
-            skipped += 1
-        else:
-            failed += 1
-
-    if not quiet:
-        print(
-            f"\nFinished: {succeeded} converted, {skipped} skipped, "
-            f"{failed} failed."
-        )
-        print(f"PDFs saved in: {output_dir}")
-    return 1 if failed or selection_errors else 0
-=======
-    total = len(notebooks)
-    print(f"Found {total} notebook(s). Output folder: {output_dir}\n")
     succeeded = 0
     skipped_empty = 0
     skipped_up_to_date = 0
+    skipped_existing = 0
+    failed = 0
 
-    with tqdm(
-        notebooks,
-        desc="Converting",
-        unit="notebook",
-        total=total,
-        dynamic_ncols=True,
-    ) as progress:
-        for notebook in progress:
-            progress.set_postfix_str(notebook.name, refresh=False)
-            if is_effectively_empty(notebook):
-                tqdm.write(f"[SKIP] Empty notebook (likely open-ended): {notebook.name}")
-                skipped_empty += 1
-                continue
+    def convert_one(notebook: Path, status: StatusWriter) -> None:
+        nonlocal succeeded, skipped_empty, skipped_up_to_date, skipped_existing, failed
+        outcome = convert_notebook(
+            notebook,
+            output_dir,
+            status=status,
+            overwrite=overwrite_mode,
+            quiet=quiet,
+            output_path=output_file,
+        )
+        if outcome is ConversionOutcome.CONVERTED:
+            succeeded += 1
+        elif outcome is ConversionOutcome.SKIPPED_EMPTY:
+            skipped_empty += 1
+        elif outcome is ConversionOutcome.SKIPPED_UP_TO_DATE:
+            skipped_up_to_date += 1
+        elif outcome is ConversionOutcome.SKIPPED_KEEP_EXISTING:
+            skipped_existing += 1
+        else:
+            failed += 1
 
-            outcome = convert_notebook(
-                notebook,
-                output_dir,
-                status=tqdm.write,
-                overwrite=overwrite,
-            )
-            if outcome is ConversionOutcome.CONVERTED:
-                succeeded += 1
-            elif outcome is ConversionOutcome.SKIPPED_UP_TO_DATE:
-                skipped_up_to_date += 1
-            elif outcome is ConversionOutcome.SKIPPED_EMPTY:
-                skipped_empty += 1
+    if quiet:
+        for notebook in notebooks:
+            convert_one(notebook, print)
+    else:
+        with tqdm(
+            notebooks,
+            desc="Converting",
+            unit="notebook",
+            total=len(notebooks),
+            dynamic_ncols=True,
+        ) as progress:
+            for notebook in progress:
+                progress.set_postfix_str(notebook.name, refresh=False)
+                convert_one(notebook, tqdm.write)
 
-    print(f"\nCompleted: {total}/{total}")
-    print(
-        f"Finished: {succeeded} converted, "
-        f"{skipped_up_to_date} up to date, "
-        f"{skipped_empty} empty notebook(s) skipped."
-    )
-    print(f"PDFs saved in: {output_dir}")
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
+        print(f"\nCompleted: {len(notebooks)}/{len(notebooks)}")
+        print(
+            f"Finished: {succeeded} converted, "
+            f"{skipped_up_to_date} up to date, "
+            f"{skipped_empty} empty notebook(s) skipped."
+        )
+        if skipped_existing:
+            print(f"{skipped_existing} existing PDF(s) kept.")
+        if failed:
+            print(f"{failed} failed.")
+        print(f"PDF saved as: {destination}" if output_file is not None else f"PDFs saved in: {destination}")
+    return 1 if failed or selection_errors else 0

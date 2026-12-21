@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "notebook-to-pdf"
-version = "0.1.0"
+version = "0.1.1"
 description = "Convert Jupyter notebooks to PDFs while preserving outputs and embedding local images."
 readme = "README.md"
 license = "MIT"
@@ -41,6 +41,7 @@ dev = [
 ]
 
 [project.scripts]
+nb2pdf = "notebook_to_pdf.cli:main"
 notebook-to-pdf = "notebook_to_pdf.cli:main"
 
 [tool.hatch.build.targets.wheel]

@@ -119,7 +119,7 @@ def test_answer_yes_replaces_existing_pdf(tmp_path: Path):
 
     assert result is ConversionOutcome.CONVERTED
     assert pdf_path.read_bytes() == b"replacement PDF"
-<<<<<<< HEAD
+    assert pdf_signature_path(pdf_path).is_file()
 
 
 def test_batch_converts_nested_notebooks_to_custom_path_with_spaces(
@@ -192,7 +192,7 @@ def test_conversion_preserves_tables_unicode_and_saved_plot_outputs(
     with patch.object(converter, "WebPDFExporter", FakeExporter):
         result = convert_notebook(notebook_path, tmp_path / "output")
 
-    assert result is True
+    assert result is ConversionOutcome.CONVERTED
     converted_notebook = observed["notebook"]
     assert "| A | B |" in converted_notebook.cells[0].source
     assert "Café" in converted_notebook.cells[0].source
@@ -261,8 +261,6 @@ def test_invalid_notebook_returns_failure_status(tmp_path: Path, capsys):
 
     assert status == 1
     assert "Corrupted notebook" in capsys.readouterr().err
-=======
-    assert pdf_signature_path(pdf_path).is_file()
 
 
 def test_smart_overwrite_skips_up_to_date_pdf(tmp_path: Path):
@@ -347,4 +345,3 @@ def test_batch_convert_reports_up_to_date_skips(tmp_path: Path, capsys):
     output = capsys.readouterr().out
     assert "Finished: 0 converted, 1 up to date, 0 empty notebook(s) skipped." in output
     exporter_cls.assert_not_called()
->>>>>>> 5d995f692e5620627e5790a8efae6e2944ed1df7
