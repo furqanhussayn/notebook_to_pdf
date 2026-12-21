@@ -14,7 +14,7 @@ is never executed.
 
 ## Installation
 
-Python 3.10 or newer is required.
+Python 3.10 or newer is required; CI covers Python 3.10 through 3.13.
 
 ```bash
 pip install nb2pdf-cli
@@ -47,8 +47,10 @@ up to date, it is skipped. If the notebook changed, it is converted again.
 Convert every notebook in the current folder:
 
 ```bash
-nb2pdf
+nb2pdf .
 ```
+
+Running `nb2pdf` without a path prints the help screen instead of converting.
 
 Convert a folder, including nested folders:
 
@@ -123,8 +125,9 @@ nb2pdf --install-browser
 nb2pdf my_notebook.ipynb --no-browser-install
 ```
 
-If automatic setup is disabled and Chromium is missing, `nb2pdf` explains how to
-install it with `python -m playwright install chromium`.
+If automatic setup is disabled and Chromium is missing, `nb2pdf` prints a clear
+recovery message. Run `nb2pdf --install-browser`, or rerun the conversion without
+`--no-browser-install`.
 
 ## Images and notebook contents
 

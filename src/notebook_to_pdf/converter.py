@@ -13,6 +13,7 @@ from typing import Literal
 
 import nbformat
 from nbconvert import WebPDFExporter
+
 from nbformat import NBFormatError
 from nbformat.reader import NotJSONError
 from nbformat.validator import ValidationError as NotebookValidationError
@@ -30,6 +31,9 @@ from .notebook_utils import (
 
 StatusWriter = Callable[[str], None]
 OverwriteMode = Literal["smart", "ask", "force"]
+
+# Captured before tests or callers can replace the module-level exporter.
+_REAL_WEBPDF_EXPORTER = WebPDFExporter
 
 
 class ConversionOutcome(Enum):
@@ -54,6 +58,17 @@ def _normalize_overwrite(overwrite: OverwriteMode | bool) -> OverwriteMode:
     if overwrite not in ("smart", "ask", "force"):
         raise ValueError(f"Unknown overwrite mode: {overwrite}")
     return overwrite
+
+
+def _exporter_needs_browser(exporter_class: object) -> bool:
+    """Return True for nbconvert's WebPDF exporter or a subclass of it.
+
+    Substitute exporters (for example test doubles or custom renderer classes)
+    are responsible for their own browser dependencies.
+    """
+    return isinstance(exporter_class, type) and issubclass(
+        exporter_class, _REAL_WEBPDF_EXPORTER
+    )
 
 
 def convert_notebook(
@@ -227,8 +242,8 @@ def classify_conversion_error(error: BaseException) -> tuple[str, str, str]:
         return (
             "Missing Chromium",
             message,
-            'Install browser support with: python -m pip install "nbconvert[webpdf]" '
-            "&& python -m playwright install chromium",
+            "Run `nb2pdf --install-browser`. For manual setup: "
+            "python -m playwright install chromium",
         )
 
     pdf_markers = (
@@ -249,8 +264,8 @@ def classify_conversion_error(error: BaseException) -> tuple[str, str, str]:
         return (
             "PDF rendering failed",
             detail,
-            "Confirm Chromium works (`python -m playwright install chromium`) "
-            "and that the notebook HTML is not hanging on remote assets.",
+            "Run `nb2pdf --install-browser` to repair Chromium, and check that "
+            "the notebook HTML is not hanging on remote assets.",
         )
 
     return ("Conversion failed", f"{type(error).__name__}: {message}", "")
@@ -272,7 +287,8 @@ def batch_convert(
 
     ``browser_auto_install`` controls first-use Chromium setup. ``None`` skips
     the browser check entirely for library callers; the CLI always passes an
-    explicit boolean.
+    explicit boolean. The check runs only when the configured exporter is
+    nbconvert's WebPDF exporter, which is the only exporter that needs Chromium.
     """
     overwrite_mode = _normalize_overwrite(overwrite)
     output_dir = output_dir or folder / "PDFs"
@@ -322,10 +338,14 @@ def batch_convert(
             )
         return 1 if selection_errors else 0
 
-    if browser_auto_install is not None and any(
-        not is_effectively_empty(notebook) for notebook in notebooks
+    if (
+        browser_auto_install is not None
+        and _exporter_needs_browser(WebPDFExporter)
+        and any(not is_effectively_empty(notebook) for notebook in notebooks)
     ):
-        if not prepare_browser(auto_install=browser_auto_install).ready:
+        if not prepare_browser(
+            auto_install=browser_auto_install, quiet=quiet
+        ).ready:
             return 1
 
     if not quiet:

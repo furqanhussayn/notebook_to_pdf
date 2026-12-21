@@ -68,8 +68,12 @@ def manual_instructions() -> str:
     )
 
 
-def prepare_browser(*, auto_install: bool) -> BrowserPreparation:
-    """Ensure Chromium is ready, installing it once when allowed."""
+def prepare_browser(*, auto_install: bool, quiet: bool = False) -> BrowserPreparation:
+    """Ensure Chromium is ready, installing it once when allowed.
+
+    ``quiet`` suppresses progress messages and the installer's download output;
+    failures are still reported on stderr.
+    """
     if not playwright_is_available():
         print(
             "[FAIL] Playwright is not installed. Reinstall this package with:\n"
@@ -85,12 +89,13 @@ def prepare_browser(*, auto_install: bool) -> BrowserPreparation:
         print(f"[FAIL] {manual_instructions()}", file=sys.stderr)
         return BrowserPreparation(ready=False)
 
-    print(
-        "[SETUP] Chromium was not found. Installing it now for first-time "
-        "PDF rendering. This download happens only once."
-    )
+    if not quiet:
+        print(
+            "[SETUP] Chromium was not found. Installing it now for first-time "
+            "PDF rendering. This download happens only once."
+        )
     try:
-        install_chromium()
+        install_chromium(quiet=quiet)
     except BrowserSetupError as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return BrowserPreparation(ready=False)
@@ -98,19 +103,29 @@ def prepare_browser(*, auto_install: bool) -> BrowserPreparation:
     return BrowserPreparation(ready=True, installed=True)
 
 
-def install_chromium() -> None:
-    """Install Chromium explicitly into Playwright's persistent cache."""
+def install_chromium(*, quiet: bool = False) -> None:
+    """Install Chromium explicitly into Playwright's persistent cache.
+
+    ``quiet`` suppresses the setup banner and Playwright's download progress.
+    """
     if not playwright_is_available():
         raise BrowserSetupError(
             "Playwright is not installed. Reinstall this package with:\n"
             "  python -m pip install --force-reinstall notebook-to-pdf"
         )
 
-    print("[SETUP] Installing Chromium for PDF rendering (one-time download)...")
+    if not quiet:
+        print("[SETUP] Installing Chromium for PDF rendering (one-time download)...")
+    installer_output = (
+        {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if quiet
+        else {}
+    )
     try:
         result = subprocess.run(
             [sys.executable, "-m", "playwright", "install", "chromium"],
             check=False,
+            **installer_output,
         )
     except OSError as error:
         raise BrowserSetupError(

@@ -71,7 +71,9 @@ def watch_folder(
                         continue
 
                     if browser_ready is None and browser_auto_install is not None:
-                        if not prepare_browser(auto_install=browser_auto_install).ready:
+                        if not prepare_browser(
+                            auto_install=browser_auto_install, quiet=quiet
+                        ).ready:
                             return
                         browser_ready = True
 

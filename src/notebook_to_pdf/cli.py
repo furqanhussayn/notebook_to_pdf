@@ -23,7 +23,7 @@ def _ensure_dependencies() -> None:
         print(
             "Missing dependencies. Install them with:\n"
             "  python -m pip install notebook-to-pdf\n"
-            "  python -m playwright install chromium"
+            "Then prepare the PDF renderer with: nb2pdf --install-browser"
         )
         raise SystemExit(1)
 
@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.install_browser:
         try:
-            install_chromium()
+            install_chromium(quiet=args.quiet)
         except BrowserSetupError as error:
             print(f"[FAIL] {error}", file=sys.stderr)
             return 1

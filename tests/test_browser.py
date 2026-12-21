@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import nbformat
 import pytest
+from nbconvert import WebPDFExporter as RealWebPDFExporter
 
 from notebook_to_pdf import browser, cli, converter
 from notebook_to_pdf.browser import BrowserPreparation, BrowserSetupError
@@ -23,7 +24,9 @@ def _write_notebook(path: Path) -> None:
     )
 
 
-class RecordingExporter:
+class RecordingExporter(RealWebPDFExporter):
+    """A renderer test double that still opts into real browser preparation."""
+
     exclude_input_prompt = False
     exclude_output_prompt = False
     allow_chromium_download = False
@@ -63,8 +66,21 @@ def test_prepare_browser_installs_once_when_chromium_is_missing(capsys):
         preparation = browser.prepare_browser(auto_install=True)
 
     assert preparation == BrowserPreparation(ready=True, installed=True)
-    install.assert_called_once_with()
+    install.assert_called_once_with(quiet=False)
     assert "Chromium was not found" in capsys.readouterr().out
+
+
+def test_prepare_browser_hides_setup_output_in_quiet_mode(capsys):
+    with (
+        patch.object(browser, "playwright_is_available", return_value=True),
+        patch.object(browser, "chromium_is_installed", return_value=False),
+        patch.object(browser, "install_chromium") as install,
+    ):
+        preparation = browser.prepare_browser(auto_install=True, quiet=True)
+
+    assert preparation == BrowserPreparation(ready=True, installed=True)
+    install.assert_called_once_with(quiet=True)
+    assert capsys.readouterr().out == ""
 
 
 def test_prepare_browser_reports_install_failure(capsys):
@@ -114,6 +130,18 @@ def test_install_browser_succeeds(capsys):
     assert command[1:] == ["-m", "playwright", "install", "chromium"]
 
 
+def test_install_browser_hides_download_progress_in_quiet_mode(capsys):
+    with (
+        patch.object(browser, "playwright_is_available", return_value=True),
+        patch.object(browser.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run,
+    ):
+        browser.install_chromium(quiet=True)
+
+    assert capsys.readouterr().out == ""
+    assert run.call_args.kwargs["stdout"] == subprocess.DEVNULL
+    assert run.call_args.kwargs["stderr"] == subprocess.DEVNULL
+
+
 def test_install_browser_failure_has_recovery_instructions():
     with (
         patch.object(browser, "playwright_is_available", return_value=True),
@@ -150,7 +178,7 @@ def test_cli_install_browser_flag_calls_installer_and_exits():
         status = cli.main(["--install-browser"])
 
     assert status == 0
-    install.assert_called_once_with()
+    install.assert_called_once_with(quiet=False)
 
 
 def test_cli_install_browser_flag_reports_failure(capsys):
@@ -191,7 +219,7 @@ def test_batch_preparation_failure_stops_conversion(tmp_path: Path):
         status = cli.main([str(tmp_path), "--quiet"])
 
     assert status == 1
-    prepare.assert_called_once_with(auto_install=True)
+    prepare.assert_called_once_with(auto_install=True, quiet=True)
     assert not (tmp_path / "PDFs" / "demo.pdf").exists()
 
 
@@ -252,3 +280,25 @@ def test_repeated_conversions_do_not_request_browser_install(tmp_path: Path):
     assert first == 0
     assert second == 0
     assert install.call_count == 1
+
+
+def test_substitute_exporter_does_not_trigger_browser_setup(tmp_path: Path):
+    """A fake renderer must not download Chromium in a fresh environment."""
+    _write_notebook(tmp_path / "demo.ipynb")
+
+    class FakeExporter:
+        exclude_input_prompt = False
+        exclude_output_prompt = False
+
+        def from_notebook_node(self, notebook, resources):
+            return b"fake PDF", resources
+
+    with (
+        patch.object(converter, "prepare_browser") as prepare,
+        patch.object(converter, "WebPDFExporter", FakeExporter),
+    ):
+        status = cli.main([str(tmp_path), "--quiet"])
+
+    assert status == 0
+    prepare.assert_not_called()
+    assert (tmp_path / "PDFs" / "demo.pdf").read_bytes() == b"fake PDF"
