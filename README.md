@@ -23,13 +23,13 @@ Python 3.10 or newer is required. CI tests cover Python 3.10 through 3.13.
 
 Install using either package name:
 
-**Recommended:**
+**Recommended: [nb2pdf-cli on PyPI](https://pypi.org/project/nb2pdf-cli/)**
 
 ```bash
 python -m pip install nb2pdf-cli
 ```
 
-**Alternative:**
+**Alternative: [notebook-to-pdf on PyPI](https://pypi.org/project/notebook-to-pdf/)**
 
 ```bash
 python -m pip install notebook-to-pdf
